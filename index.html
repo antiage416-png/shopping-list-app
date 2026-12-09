@@ -31,6 +31,8 @@
   #count, #empty { color: var(--muted); }
   #count { font-size: 14px; }
   #empty { text-align: center; margin: 32px 0 16px; }
+  #error { color: var(--danger); text-align: center; margin: 16px 0 0; }
+  button:disabled { opacity: .6; cursor: progress; }
   form { display: flex; gap: 8px; }
   input[type=text] {
     flex: 1; min-width: 0; padding: 10px 14px; font: inherit; color: inherit;
@@ -62,32 +64,59 @@
   </form>
   <ul id="list"></ul>
   <p id="empty">아직 담은 물건이 없어요.</p>
+  <p id="error" role="alert" hidden></p>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
-  const KEY = 'shopping-list';
-  const $ = id => document.getElementById(id);
-  let items = load();
+  // 공개용(publishable) 키라 브라우저에 두어도 된다. 접근 범위는 테이블의 RLS 정책이 정한다.
+  const SUPABASE_URL = 'https://scfdtuaqipowxlowgcrd.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_rtYUeExFKlmeIYRGECUCtQ_mNl1PIdR';
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const TABLE = 'shopping_items';
+  const OLD_KEY = 'shopping-list'; // 예전 로컬 스토리지 키
 
-  function load() {
-    try {
-      const data = JSON.parse(localStorage.getItem(KEY));
-      if (!Array.isArray(data)) return [];
-      // 형식이 잘못된 항목은 버린다.
-      return data
-        .filter(i => i && typeof i.name === 'string')
-        .map(i => ({ name: i.name, checked: i.checked === true }));
-    } catch {
-      return [];
-    }
+  const $ = id => document.getElementById(id);
+  let items = [];
+
+  function showError(message, error) {
+    console.error(message, error);
+    $('error').textContent = message;
+    $('error').hidden = false;
   }
 
-  function update() {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(items));
-    } catch (e) {
-      console.warn('목록을 저장하지 못했습니다.', e);
-    }
+  function clearError() {
+    $('error').hidden = true;
+  }
+
+  async function load() {
+    const { data, error } = await db
+      .from(TABLE)
+      .select('id, name, checked')
+      .order('created_at')
+      .order('id');
+    if (error) return showError('목록을 불러오지 못했습니다.', error);
+    clearError();
+    items = data;
     render();
+  }
+
+  // 로컬 스토리지에 남아 있던 예전 목록을 한 번만 데이터베이스로 옮긴다.
+  async function migrateLocalStorage() {
+    let old;
+    try {
+      old = JSON.parse(localStorage.getItem(OLD_KEY));
+    } catch {
+      old = null;
+    }
+    if (!Array.isArray(old)) return;
+    const rows = old
+      .filter(i => i && typeof i.name === 'string' && i.name.trim())
+      .map(i => ({ name: i.name.trim().slice(0, 100), checked: i.checked === true }));
+    if (rows.length) {
+      const { error } = await db.from(TABLE).insert(rows);
+      if (error) return showError('예전 목록을 옮기지 못했습니다.', error);
+    }
+    localStorage.removeItem(OLD_KEY);
   }
 
   function render() {
@@ -110,11 +139,18 @@
 
     box.type = 'checkbox';
     box.checked = item.checked;
-    box.onchange = () => {
+    box.onchange = async () => {
+      box.disabled = true;
+      const { error } = await db.from(TABLE).update({ checked: box.checked }).eq('id', item.id);
+      box.disabled = false;
+      if (error) {
+        box.checked = item.checked; // 저장 실패 시 되돌린다.
+        return showError('변경 내용을 저장하지 못했습니다.', error);
+      }
+      clearError();
       item.checked = box.checked;
-      update();
-      // 다시 그린 뒤에도 키보드 포커스를 유지한다.
-      $('list').children[items.indexOf(item)].querySelector('input').focus();
+      renderStatus(); // 줄을 다시 그리지 않으므로 키보드 포커스가 유지된다.
+      box.focus();
     };
 
     name.textContent = item.name; // textContent라서 HTML 입력도 글자로만 표시된다.
@@ -122,9 +158,16 @@
     del.type = 'button';
     del.textContent = '삭제';
     del.setAttribute('aria-label', `${item.name} 삭제`);
-    del.onclick = () => {
+    del.onclick = async () => {
+      del.disabled = true;
+      const { error } = await db.from(TABLE).delete().eq('id', item.id);
+      if (error) {
+        del.disabled = false;
+        return showError('항목을 삭제하지 못했습니다.', error);
+      }
+      clearError();
       items = items.filter(i => i !== item);
-      update();
+      render();
       $('input').focus();
     };
 
@@ -133,30 +176,43 @@
     return li;
   }
 
-  $('form').onsubmit = e => {
+  $('form').onsubmit = async e => {
     e.preventDefault();
-    const name = $('input').value.trim();
-    if (name) {
-      items.push({ name, checked: false });
-      update();
+    const input = $('input');
+    const button = $('form').querySelector('button');
+    const name = input.value.trim();
+    if (!name) {
+      input.value = '';
+      return input.focus();
     }
-    $('input').value = '';
-    $('input').focus();
+    button.disabled = true;
+    const { data, error } = await db
+      .from(TABLE)
+      .insert({ name })
+      .select('id, name, checked')
+      .single();
+    button.disabled = false;
+    if (error) {
+      input.focus();
+      return showError('항목을 추가하지 못했습니다.', error); // 입력값은 남겨 다시 시도할 수 있게 한다.
+    }
+    clearError();
+    items.push(data);
+    render();
+    input.value = '';
+    input.focus();
   };
 
-  // 다른 탭에서 바뀐 목록을 반영해, 오래된 목록으로 덮어쓰지 않게 한다.
-  function sync() {
-    items = load();
-    render();
-  }
-  window.addEventListener('storage', e => {
-    if (e.key === KEY || e.key === null) sync();
+  // 다른 탭이나 기기에서 바뀐 목록을 반영한다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') load();
   });
   window.addEventListener('pageshow', e => {
-    if (e.persisted) sync(); // 뒤로 가기로 복원된 페이지
+    if (e.persisted) load(); // 뒤로 가기로 복원된 페이지
   });
 
   render();
+  migrateLocalStorage().then(load);
 </script>
 </body>
 </html>
