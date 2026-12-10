@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#cfdcd6">
+<title>장보기</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='10' y='6' width='44' height='54' rx='4' fill='%23fdfdf8' stroke='%2326337a' stroke-width='3'/%3E%3Ccircle cx='32' cy='8' r='7' fill='%23e9b949'/%3E%3Cpath d='M19 28l5 5 9-10M19 46h26' fill='none' stroke='%23d2453a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /*
+   * 엄마용 장보기 메모 (MASTER_PRD.md P0)
+   * 냉장고 메모지 콘셉트는 유지하고, 손글씨 대신 또렷한 고딕 글꼴과 큰 글씨, 큰 버튼을 쓴다.
+   * 글씨 크기는 rem 단위라 폰의 글씨 크기 설정을 키우면 같이 커진다.
+   */
+  :root {
+    color-scheme: light dark;
+    --row: 3.5rem;
+    --fridge: light-dark(#cfdcd6, #1c2421);
+    --paper: light-dark(#fdfdf8, #262a2f);
+    --rule: light-dark(#bfd2ea, #3a4a5e);
+    --margin: light-dark(#e79a9a, #8a4b4f);
+    --ink: light-dark(#1f2a6b, #c3ceff);
+    --pencil: light-dark(#4f5661, #b3bac4);
+    --marker: light-dark(#b8322a, #ff9d8f);
+    --magnet: light-dark(#e9b949, #d9a93a);
+    --font: "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 3.5rem 1rem 11rem; min-height: 100vh;
+    background: var(--fridge);
+    color: var(--ink);
+    font: 400 1.25rem/1.5 var(--font);
+  }
+  button { font: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
+  button:disabled { opacity: .55; cursor: progress; }
+  :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+  [hidden] { display: none !important; }
+
+  /* 메모지 */
+  main {
+    position: relative;
+    max-width: 520px; margin: 0 auto;
+    padding: 0 1rem 1rem 4rem;
+    background: var(--paper);
+    box-shadow: 0 14px 30px -18px light-dark(#3d5a4c, #000);
+  }
+  main::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 3rem;
+    border-left: 2px solid var(--margin);
+  }
+  main::after {
+    content: ""; position: absolute; top: -14px; left: 50%;
+    width: 40px; height: 40px; margin-left: -20px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, light-dark(#fbe3a0, #f0cd78), var(--magnet) 60%);
+    box-shadow: 0 3px 4px -1px light-dark(#7a6a3a80, #00000090);
+  }
+
+  header {
+    display: flex; justify-content: space-between; align-items: flex-end; gap: .75rem;
+    padding: 2.5rem 0 .5rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  h1 { margin: 0; font-size: 2.25rem; line-height: 1.1; font-weight: 700; }
+  #count { font-size: 1.25rem; color: var(--pencil); white-space: nowrap; }
+
+  .notice {
+    margin: 0; padding: .75rem 0;
+    border-bottom: 1px solid var(--rule);
+    font-size: 1.25rem; line-height: 1.45;
+  }
+  #hint { font-weight: 700; }
+  #empty, #keyboardTip { color: var(--pencil); }
+  #error { color: var(--marker); font-weight: 700; }
+
+  /* 타자로 적기 (보조 입력) */
+  form {
+    display: flex; align-items: center; gap: .5rem;
+    min-height: var(--row); border-bottom: 1px solid var(--rule);
+  }
+  input[type=text] {
+    flex: 1; min-width: 0; height: 3rem; padding: 0 .25rem;
+    font: inherit; font-size: 1.375rem; color: var(--ink);
+    background: none; border: 0; border-radius: 0;
+  }
+  input[type=text]::placeholder { color: var(--pencil); }
+  input[type=text]:focus-visible { outline: none; }
+  form:focus-within { box-shadow: inset 0 -3px 0 var(--ink); }
+  form button {
+    min-width: 4.5rem; min-height: 3rem; padding: 0 1rem;
+    font-weight: 700; color: var(--paper); background: var(--ink);
+    border-radius: 10px;
+  }
+
+  /* 종류별 칸 */
+  section { margin-top: 1.25rem; }
+  h2 {
+    display: flex; align-items: center; gap: .6rem;
+    margin: 0; padding: .25rem 0 .4rem;
+    font-size: 1.375rem; font-weight: 700;
+    border-bottom: 2px solid var(--rule);
+  }
+  /* 색 띠는 보조 표시일 뿐이고, 종류는 항상 글자로도 적는다. */
+  h2::before {
+    content: ""; flex: none; width: .9rem; height: 1.5rem; border-radius: 3px;
+    background: var(--band);
+  }
+  .produce   { --band: light-dark(#4f9a4a, #74c46e); }
+  .meat      { --band: light-dark(#c4473c, #f07b6f); }
+  .dairy     { --band: light-dark(#3f7fc4, #79b2f0); }
+  .pantry    { --band: light-dark(#c98a1b, #f0bb52); }
+  .household { --band: light-dark(#8059b5, #b493e6); }
+  .etc       { --band: light-dark(#7d8590, #a3abb6); }
+
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: flex; align-items: center; gap: .25rem;
+    min-height: var(--row); border-bottom: 1px solid var(--rule);
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+  }
+  /* 줄 어디를 눌러도 체크된다 */
+  label {
+    flex: 1; min-width: 0; align-self: stretch;
+    display: flex; align-items: center; gap: .75rem;
+    padding: .5rem 0; cursor: pointer;
+  }
+  input[type=checkbox] {
+    appearance: none; flex: none; margin: 0 0 0 -3.1rem;
+    width: 1.75rem; height: 1.75rem; cursor: pointer;
+    border: 3px solid var(--ink); border-radius: 5px; background: var(--paper);
+  }
+  input[type=checkbox]:checked {
+    background: var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M3 13c3 2 5 5 6 7 3-7 7-12 13-17' fill='none' stroke='%23d2453a' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 2rem no-repeat;
+  }
+  label span {
+    min-width: 0; overflow-wrap: anywhere;
+    font-size: 1.375rem; line-height: 1.35;
+  }
+  :checked + span {
+    color: var(--pencil);
+    text-decoration: line-through 3px var(--marker);
+  }
+  li > button {
+    flex: none; min-width: 3.5rem; min-height: 3rem; padding: 0 .5rem;
+    font-size: 1.125rem; color: var(--pencil);
+    border: 2px solid var(--rule); border-radius: 10px;
+  }
+
+  /* 화면 아래 고정 버튼 */
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
+    display: flex; flex-direction: column; gap: .5rem;
+    padding: .75rem 1rem calc(.75rem + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, var(--fridge) 30%);
+  }
+  .dock > * { width: 100%; max-width: 520px; margin: 0 auto; }
+  .big {
+    min-height: 4rem; padding: .5rem 1rem; border-radius: 16px;
+    font-size: 1.5rem; font-weight: 700;
+    box-shadow: 0 6px 14px -8px light-dark(#2a3d34, #000);
+  }
+  #mic { color: #fff; background: light-dark(#1f2a6b, #3a4bb8); }
+  #mic[aria-pressed=true] { background: light-dark(#b8322a, #c4473c); }
+  #clearDone { color: var(--ink); background: var(--paper); border: 3px solid var(--ink); }
+
+  /* 알림 (적었어요, 되돌리기) */
+  #toast {
+    position: fixed; left: 1rem; right: 1rem; z-index: 20;
+    bottom: calc(var(--dock-h, 6rem) + .5rem);
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+    max-width: 520px; margin: 0 auto; padding: .75rem 1rem;
+    color: #fff; background: light-dark(#26302c, #3b4541);
+    border-radius: 14px; font-size: 1.25rem;
+  }
+  #toast button {
+    flex: none; min-height: 3rem; padding: 0 1rem; border-radius: 10px;
+    font-weight: 700; color: #26302c; background: #f3d36b;
+  }
+
+  /* 확인 창, 칸 옮기기 창 */
+  dialog {
+    width: min(92vw, 440px); padding: 1.5rem; border: 0; border-radius: 18px;
+    color: var(--ink); background: var(--paper);
+  }
+  dialog::backdrop { background: #0008; }
+  dialog p { margin: 0 0 1.25rem; font-size: 1.5rem; font-weight: 700; line-height: 1.4; }
+  .choices { display: grid; gap: .6rem; }
+  .choices button {
+    min-height: 3.75rem; border-radius: 12px;
+    font-size: 1.375rem; font-weight: 700;
+    border: 3px solid var(--ink);
+  }
+  .choices .primary { color: var(--paper); background: var(--ink); }
+  .choices .danger { color: #fff; background: light-dark(#b8322a, #c4473c); border-color: transparent; }
+  #moveChoices button { display: flex; align-items: center; gap: .6rem; justify-content: flex-start; padding: 0 1rem; }
+  #moveChoices button::before {
+    content: ""; flex: none; width: .9rem; height: 1.5rem; border-radius: 3px; background: var(--band);
+  }
+
+  @media (max-width: 420px) {
+    body { padding-top: 2.5rem; padding-left: .5rem; padding-right: .5rem; }
+    main { padding: 0 .75rem 1rem 3.5rem; }
+    main::before { left: 2.75rem; }
+    input[type=checkbox] { margin-left: -2.85rem; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>장보기</h1>
+    <span id="count" aria-live="polite"></span>
+  </header>
+  <p id="hint" class="notice" hidden></p>
+  <form id="form">
+    <input id="input" type="text" placeholder="살 물건 적기" aria-label="살 물건" maxlength="100" autocomplete="off">
+    <button type="submit">적기</button>
+  </form>
+  <p id="keyboardTip" class="notice" hidden>키보드의 🎤 마이크 버튼을 눌러 말해도 돼요.</p>
+  <div id="sections"></div>
+  <p id="empty" class="notice">살 물건이 없어요. 마이크를 눌러 적어 보세요.</p>
+  <p id="error" class="notice" role="alert" hidden></p>
+</main>
+
+<div class="dock" id="dock">
+  <button id="clearDone" class="big" type="button" hidden>다 산 것 지우기</button>
+  <button id="mic" class="big" type="button" aria-pressed="false">🎤 말로 적기</button>
+</div>
+
+<div id="toast" role="status" aria-live="polite" hidden>
+  <span id="toastText"></span>
+  <button id="toastUndo" type="button" hidden>되돌리기</button>
+</div>
+
+<dialog id="confirm" aria-labelledby="confirmText">
+  <p id="confirmText"></p>
+  <div class="choices">
+    <button id="confirmYes" class="danger" type="button">지우기</button>
+    <button id="confirmNo" type="button">그만두기</button>
+  </div>
+</dialog>
+
+<dialog id="move" aria-labelledby="moveText">
+  <p id="moveText"></p>
+  <div class="choices" id="moveChoices"></div>
+  <div class="choices" style="margin-top:.6rem">
+    <button id="moveCancel" type="button">그만두기</button>
+  </div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // 공개용(publishable) 키라 브라우저에 두어도 된다. 접근 범위는 테이블의 RLS 정책이 정한다.
+  const SUPABASE_URL = 'https://scfdtuaqipowxlowgcrd.supabase.co';
+  const SUPABASE_KEY = 'sb_publishable_rtYUeExFKlmeIYRGECUCtQ_mNl1PIdR';
+  const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const TABLE = 'mom_items'; // 엄마 전용 목록. 공용 목록(shopping_items)과 섞이지 않는다.
+  const COLUMNS = 'id, name, checked, category, created_at';
+  const HINT_KEY = 'mom-hint-done';
+  const OVERRIDE_KEY = 'mom-category-overrides';
+  const UNDO_MS = 5000;
+
+  const $ = id => document.getElementById(id);
+  let items = [];
+
+  /* ---------- 종류 자동 분류 (F2) ---------- */
+
+  const CATEGORIES = [
+    ['produce', '채소·과일'],
+    ['meat', '고기·생선'],
+    ['dairy', '유제품·계란'],
+    ['pantry', '가공식품'],
+    ['household', '생활용품'],
+    ['etc', '기타'],
+  ];
+  const LABEL = Object.fromEntries(CATEGORIES);
+
+  const DICTIONARY = {
+    produce: '사과 배 바나나 딸기 포도 샤인머스캣 귤 감귤 한라봉 오렌지 수박 참외 멜론 복숭아 자두 감 홍시 키위 레몬 자몽 망고 체리 토마토 방울토마토 블루베리 대파 파 쪽파 양파 마늘 다진마늘 생강 감자 고구마 당근 무 배추 알배추 양배추 상추 깻잎 시금치 오이 호박 애호박 단호박 가지 고추 청양고추 꽈리고추 피망 파프리카 버섯 표고버섯 팽이버섯 새송이 느타리 콩나물 숙주 브로콜리 부추 미나리 쑥갓 열무 얼갈이 연근 우엉 도라지 고사리 쌈채소 양상추 샐러드 옥수수 아보카도 밤 대추',
+    meat: '고기 소고기 한우 돼지고기 삼겹살 목살 앞다리 뒷다리 갈비 등심 안심 차돌박이 불고기 수육 다짐육 닭 닭고기 닭가슴살 닭다리 닭봉 오리 생선 고등어 갈치 연어 삼치 조기 굴비 꽁치 명태 동태 코다리 황태 북어 대구 오징어 한치 새우 꽃게 게 조개 바지락 홍합 굴 전복 낙지 문어 쭈꾸미 주꾸미 멸치 회',
+    dairy: '우유 저지방우유 계란 달걀 메추리알 치즈 버터 요거트 요구르트 야쿠르트 생크림 두유',
+    pantry: '쌀 현미 찹쌀 잡곡 라면 국수 소면 칼국수 냉면 당면 파스타 스파게티 밀가루 부침가루 튀김가루 빵가루 빵 식빵 떡 떡국떡 떡볶이떡 두부 순두부 어묵 햄 소시지 스팸 참치 참치캔 통조림 김 김밥김 김치 깍두기 단무지 반찬 간장 된장 고추장 쌈장 소금 설탕 식초 참기름 들기름 식용유 올리브유 고춧가루 후추 깨 참깨 케첩 마요네즈 머스타드 카레 짜장 올리고당 물엿 꿀 잼 맛술 미림 액젓 멸치액젓 굴소스 젓갈 새우젓 다시다 미원 시리얼 과자 사탕 초콜릿 커피 믹스커피 차 녹차 보리차 주스 콜라 사이다 탄산수 생수 물 음료 맥주 소주 막걸리 와인 만두 냉동만두 아이스크림 견과 땅콩 아몬드 호두 미역 다시마 즉석밥 햇반 누룽지',
+    household: '휴지 화장지 두루마리 키친타월 물티슈 티슈 세제 세탁세제 주방세제 섬유유연제 락스 샴푸 린스 컨디셔너 비누 손세정제 치약 칫솔 바디워시 폼클렌징 로션 수세미 고무장갑 행주 랩 호일 지퍼백 위생백 비닐봉지 쓰레기봉투 종량제봉투 건전지 전구 면도기 생리대 기저귀 마스크 탈취제 방향제 모기향 살충제 면봉 화장솜 반창고 밴드',
+  };
+  const KEYWORDS = Object.entries(DICTIONARY)
+    .flatMap(([category, words]) => words.split(' ').map(word => ({ word, category })));
+
+  const normalize = name => name.replace(/\s+/g, '');
+
+  // 받침에 맞춰 '을/를'을 붙인다. 한글로 끝나지 않으면 '을(를)'로 둔다.
+  function withObject(word) {
+    const code = word.charCodeAt(word.length - 1) - 0xac00;
+    if (code < 0 || code > 11171) return `${word}을(를)`;
+    return word + (code % 28 ? '을' : '를');
+  }
+
+  function readOverrides() {
+    try {
+      return JSON.parse(localStorage.getItem(OVERRIDE_KEY)) || {};
+    } catch {
+      return {};
+    }
+  }
+
+  // 사전에서 물건 이름에 들어 있는 낱말을 찾는다.
+  // 우리말은 뒤에 오는 낱말이 중심이라("딸기우유"는 우유) 더 뒤에서 끝나는 낱말을,
+  // 같은 자리에서 끝나면 더 긴 낱말을("대파"는 "파"보다) 고른다.
+  function classify(name) {
+    const key = normalize(name);
+    const learned = readOverrides()[key];
+    if (LABEL[learned]) return learned;
+    let best = null;
+    for (const { word, category } of KEYWORDS) {
+      const at = key.lastIndexOf(word);
+      if (at < 0) continue;
+      const end = at + word.length;
+      if (!best || end > best.end || (end === best.end && word.length > best.length)) {
+        best = { end, length: word.length, category };
+      }
+    }
+    return best ? best.category : 'etc';
+  }
+
+  /* ---------- 알림과 오류 ---------- */
+
+  function showError(message, error) {
+    console.error(message, error);
+    $('error').textContent = message;
+    $('error').hidden = false;
+  }
+
+  function clearError() {
+    $('error').hidden = true;
+  }
+
+  let toastTimer;
+  function toast(message, undo) {
+    clearTimeout(toastTimer);
+    $('toastText').textContent = message;
+    $('toastUndo').hidden = !undo;
+    $('toastUndo').onclick = undo ? () => { hideToast(); undo(); } : null;
+    $('toast').hidden = false;
+    toastTimer = setTimeout(hideToast, UNDO_MS);
+  }
+
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').hidden = true;
+  }
+
+  // 알림이 아래 고정 버튼에 가려지지 않도록 버튼 영역 높이를 기록한다.
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty('--dock-h', `${entry.target.offsetHeight}px`);
+  }).observe($('dock'));
+
+  /* ---------- 목록 그리기 ---------- */
+
+  function byOrder(a, b) {
+    return (a.checked - b.checked) || a.created_at.localeCompare(b.created_at) || (a.id - b.id);
+  }
+
+  function render() {
+    const sections = CATEGORIES
+      .map(([category, label]) => {
+        const rows = items.filter(i => i.category === category).sort(byOrder);
+        if (!rows.length) return null;
+        const section = document.createElement('section');
+        const h2 = document.createElement('h2');
+        const ul = document.createElement('ul');
+        section.className = category;
+        h2.textContent = label;
+        ul.setAttribute('aria-label', label);
+        ul.append(...rows.map(createRow));
+        section.append(h2, ul);
+        return section;
+      })
+      .filter(Boolean);
+    $('sections').replaceChildren(...sections);
+
+    const done = items.filter(i => i.checked).length;
+    $('count').textContent = items.length ? `${items.length}개 중 ${done}개 담음` : '';
+    $('empty').hidden = items.length > 0;
+    $('clearDone').hidden = done === 0;
+    $('clearDone').textContent = `다 산 것 지우기 (${done}개)`;
+  }
+
+  function focusItem(id) {
+    document.querySelector(`li[data-id="${id}"] input`)?.focus({ preventScroll: true });
+  }
+
+  function createRow(item) {
+    const li = document.createElement('li');
+    const label = document.createElement('label');
+    const box = document.createElement('input');
+    const name = document.createElement('span');
+    const del = document.createElement('button');
+
+    li.dataset.id = item.id;
+    box.type = 'checkbox';
+    box.checked = item.checked;
+    box.onchange = async () => {
+      box.disabled = true;
+      const { error } = await db.from(TABLE).update({ checked: box.checked }).eq('id', item.id);
+      box.disabled = false;
+      if (error) {
+        box.checked = item.checked;
+        return showError('저장하지 못했어요. 다시 눌러 주세요.', error);
+      }
+      clearError();
+      item.checked = box.checked;
+      render(); // 체크한 물건은 칸 맨 아래로 내려간다.
+      focusItem(item.id);
+    };
+
+    name.textContent = item.name;
+
+    // 길게 누르면(컴퓨터에서는 오른쪽 클릭) 다른 칸으로 옮길 수 있다.
+    label.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      openMove(item);
+    });
+
+    del.type = 'button';
+    del.textContent = '지우기';
+    del.setAttribute('aria-label', `${item.name} 지우기`);
+    del.onclick = () => removeItems([item], `${withObject(item.name)} 지웠어요.`);
+
+    label.append(box, name);
+    li.append(label, del);
+    return li;
+  }
+
+  /* ---------- 불러오기, 적기, 지우기 ---------- */
+
+  async function load() {
+    const { data, error } = await db.from(TABLE).select(COLUMNS);
+    if (error) return showError('목록을 불러오지 못했어요. 인터넷 연결을 확인해 주세요.', error);
+    clearError();
+    items = data;
+    render();
+  }
+
+  async function addItem(raw) {
+    // 음성 인식이 붙이는 끝의 마침표를 떼고, 여러 칸 띄어쓰기는 한 칸으로 줄인다.
+    const name = raw.replace(/\s+/g, ' ').trim().replace(/[.。!?]+$/, '').trim().slice(0, 100);
+    if (!name) return false;
+    const { data, error } = await db
+      .from(TABLE)
+      .insert({ name, category: classify(name) })
+      .select(COLUMNS)
+      .single();
+    if (error) {
+      showError('저장하지 못했어요. 다시 해 주세요.', error);
+      return false;
+    }
+    clearError();
+    items.push(data);
+    render();
+    localStorage.setItem(HINT_KEY, '1');
+    $('hint').hidden = true;
+    toast(`${withObject(name)} ${LABEL[data.category]} 칸에 적었어요.`);
+    return true;
+  }
+
+  // 지운 뒤 5초 동안 되돌리기를 보여 준다. 되돌리면 같은 내용으로 다시 저장한다.
+  async function removeItems(targets, message) {
+    const ids = targets.map(i => i.id);
+    const { error } = await db.from(TABLE).delete().in('id', ids);
+    if (error) return showError('지우지 못했어요. 다시 눌러 주세요.', error);
+    clearError();
+    items = items.filter(i => !ids.includes(i.id));
+    render();
+    toast(message, async () => {
+      const rows = targets.map(({ name, checked, category, created_at }) => ({ name, checked, category, created_at }));
+      const { data, error } = await db.from(TABLE).insert(rows).select(COLUMNS);
+      if (error) return showError('되돌리지 못했어요. 다시 적어 주세요.', error);
+      items.push(...data);
+      render();
+      toast('되돌렸어요.');
+    });
+  }
+
+  $('form').onsubmit = async e => {
+    e.preventDefault();
+    const input = $('input');
+    const button = $('form').querySelector('button');
+    if (!input.value.trim()) {
+      input.value = '';
+      return input.focus();
+    }
+    button.disabled = true;
+    const ok = await addItem(input.value);
+    button.disabled = false;
+    if (ok) input.value = ''; // 실패하면 입력한 글자를 남겨 다시 시도할 수 있게 한다.
+    input.focus();
+  };
+
+  /* ---------- 다 산 것 한 번에 지우기 (F4) ---------- */
+
+  $('clearDone').onclick = () => {
+    const done = items.filter(i => i.checked);
+    if (!done.length) return;
+    $('confirmText').textContent = `다 산 물건 ${done.length}개를 지울까요?`;
+    $('confirmYes').onclick = () => {
+      $('confirm').close();
+      removeItems(done, `다 산 물건 ${done.length}개를 지웠어요.`);
+    };
+    $('confirm').showModal();
+    $('confirmNo').focus(); // 실수로 지우지 않도록 '그만두기'에 먼저 초점을 둔다.
+  };
+  $('confirmNo').onclick = () => $('confirm').close();
+
+  /* ---------- 다른 칸으로 옮기기 ---------- */
+
+  function openMove(item) {
+    $('moveText').textContent = `${withObject(item.name)} 어느 칸으로 옮길까요?`;
+    $('moveChoices').replaceChildren(...CATEGORIES.map(([category, label]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = category === item.category ? `${category} primary` : category;
+      button.textContent = category === item.category ? `${label} (지금 칸)` : label;
+      button.onclick = () => moveItem(item, category);
+      return button;
+    }));
+    $('move').showModal();
+  }
+  $('moveCancel').onclick = () => $('move').close();
+
+  async function moveItem(item, category) {
+    $('move').close();
+    if (category === item.category) return;
+    const { error } = await db.from(TABLE).update({ category }).eq('id', item.id);
+    if (error) return showError('옮기지 못했어요. 다시 해 주세요.', error);
+    clearError();
+    item.category = category;
+    // 다음에 같은 물건을 적으면 이 칸으로 넣는다.
+    const overrides = readOverrides();
+    overrides[normalize(item.name)] = category;
+    localStorage.setItem(OVERRIDE_KEY, JSON.stringify(overrides));
+    render();
+    toast(`${withObject(item.name)} ${LABEL[category]} 칸으로 옮겼어요.`);
+  }
+
+  /* ---------- 말로 적기 (F1) ---------- */
+
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+
+  function setListening(on) {
+    $('mic').setAttribute('aria-pressed', String(on));
+    $('mic').textContent = on ? '듣고 있어요… (누르면 멈춰요)' : '🎤 말로 적기';
+  }
+
+  function startListening() {
+    recognition = new Recognition();
+    recognition.lang = 'ko-KR';
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    let heard = false;
+
+    recognition.onresult = e => {
+      heard = true;
+      addItem(e.results[0][0].transcript);
+    };
+    recognition.onerror = e => {
+      heard = true; // 아래 onend에서 같은 안내를 두 번 띄우지 않는다.
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+        toast('마이크를 쓰려면 허용이 필요해요. 위 칸에 적어도 돼요.');
+        $('keyboardTip').hidden = false;
+      } else if (e.error !== 'aborted' && !recognition.stoppedByUser) {
+        toast('잘 못 들었어요. 한 번 더 말해 주세요.');
+      }
+    };
+    recognition.onend = () => {
+      if (!heard && !recognition.stoppedByUser) toast('잘 못 들었어요. 한 번 더 말해 주세요.');
+      recognition = null;
+      setListening(false);
+    };
+
+    try {
+      recognition.start();
+      setListening(true);
+    } catch (error) {
+      console.error(error);
+      recognition = null;
+      toast('잘 못 들었어요. 한 번 더 말해 주세요.');
+    }
+  }
+
+  if (Recognition) {
+    $('mic').onclick = () => {
+      if (!recognition) return startListening();
+      recognition.stoppedByUser = true; // 직접 멈춘 것이니 '못 들었어요' 안내를 띄우지 않는다.
+      recognition.stop();
+    };
+  } else {
+    // 음성 인식이 안 되는 브라우저: 마이크 버튼 대신 입력 칸과 키보드 마이크를 안내한다.
+    $('mic').hidden = true;
+    $('keyboardTip').hidden = false;
+    $('empty').textContent = '살 물건이 없어요. 위 칸에 적어 보세요.';
+  }
+
+  /* ---------- 시작 ---------- */
+
+  if (!localStorage.getItem(HINT_KEY)) {
+    $('hint').textContent = Recognition
+      ? '아래 🎤 말로 적기 버튼을 누르고 살 물건을 말해 보세요.'
+      : '위 칸에 살 물건을 적어 보세요.';
+    $('hint').hidden = false;
+  }
+
+  // 다른 기기에서 바뀐 목록을 반영한다.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') load();
+  });
+  window.addEventListener('pageshow', e => {
+    if (e.persisted) load();
+  });
+
+  render();
+  load();
+</script>
+</body>
+</html>
